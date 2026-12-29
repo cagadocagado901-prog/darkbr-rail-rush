@@ -2087,27 +2087,63 @@ addEventListener('pagehide',()=>{try{save()}catch(e){}});
 try{document.fonts&&document.fonts.ready.then(()=>{if(cur==='menu'&&!ui.hidden)fitMenu()})}catch(e){}
 requestAnimationFrame(frame);
 window.__rr={get mode(){return mode},startRun,act,go,get SAVE_DATA(){return SAVE_DATA},get SAVE_DATA(){return SAVE_DATA}};
-})();
-window.syncNoCoinScore = async function(bestScore) {
+})();window.syncNoCoinScore = async function(bestTimeMs) {
   try {
-    const client = (typeof sb !== 'undefined' && sb) || window.sb || window.supabaseClient || null;
-    const authUser = (typeof AUTH !== 'undefined' && AUTH && AUTH.user) || window.USER || window.currentUser || null;
-    if (!client || !authUser || !authUser.id) return;
-    const cleanScore = Math.max(0, Math.floor(Number(bestScore) || 0));
-    if (cleanScore <= 0) return;
-    const username = (window.SAVE_DATA && window.SAVE_DATA.profile && window.SAVE_DATA.profile.name) || (authUser.email && authUser.email.split('@')[0]) || 'Runner';
-    const { error } = await client.from('nocoin_scores').upsert({
-      user_id: authUser.id,
-      username: String(username).slice(0, 24),
-      best_score: cleanScore,
-      skin: String((window.SAVE_DATA && window.SAVE_DATA.skin) || 'default').slice(0, 32),
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
-    if (error) console.error('nocoin upsert error:', error);
+    const client = (typeof sb !== 'undefined') ? sb : window.sb;
+    const authUser = (typeof AUTH !== 'undefined' && AUTH.user) ? AUTH.user : null;
+    const timeMs = Math.max(0, Math.floor(Number(bestTimeMs) || 0));
+    if (!client || !authUser || !authUser.id || timeMs <= 0) return;
+
+    const rawName =
+      (window.SAVE_DATA && (window.SAVE_DATA.nick || window.SAVE_DATA.username)) ||
+      authUser.email?.split('@')[0] ||
+      'Jogador';
+    const username = String(rawName).slice(0, 24);
+
+    const { data: current } = await client
+      .from('no_coin_rankings')
+      .select('best_time_ms')
+      .eq('user_id', authUser.id)
+      .maybeSingle();
+
+    if (current && Number(current.best_time_ms) >= timeMs) return;
+
+    const { error } = await client
+      .from('no_coin_rankings')
+      .upsert({
+        user_id: authUser.id,
+        username,
+        best_time_ms: timeMs,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+
+    if (error) console.error('no_coin_rankings upsert error:', error);
   } catch (e) {
     console.error('syncNoCoinScore error:', e);
   }
 };
 
+window.fetchNoCoinRanking = async function(limit = 20) {
+  try {
+    const client = (typeof sb !== 'undefined') ? sb : window.sb;
+    if (!client) return [];
+    const { data, error } = await client
+      .from('no_coin_rankings')
+      .select('user_id, username, best_time_ms, updated_at')
+      .order('best_time_ms', { ascending: false })
+      .limit(limit);
+    if (error) {
+      console.error('fetchNoCoinRanking error:', error);
+      return [];
+    }
+    return data || [];
+  } catch (e) {
+    console.error('fetchNoCoinRanking error:', e);
+    return [];
+  }
+};
+
+  
+    
 </script>
 </body></html>
